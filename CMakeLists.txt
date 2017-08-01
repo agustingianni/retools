@@ -64,11 +64,16 @@ add_subdirectory(src/libspec)
 add_subdirectory(src/libbinary)
 add_subdirectory(src/libdisassembly)
 add_subdirectory(src/libemulation)
+<<<<<<< HEAD
 
 # Build libdebug if enabled.
 if(RETOOLS_LIBDEBUG)
     add_subdirectory(src/libdebug)
 endif()
+=======
+# add_subdirectory(src/libdebug)
+add_subdirectory(src/libspec)
+>>>>>>> Build PEG parser
 
 # Build the tools.
 add_subdirectory(src/tools)
