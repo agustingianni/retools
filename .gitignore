@@ -15,3 +15,5 @@ src/libdisassembly/arm/gen/
 .idea/
 cmake-build-debug/
 tests/libbinary/macho/
+src/libspec/arm/scripts/tools/
+code

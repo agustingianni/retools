@@ -1,4 +1,20 @@
+# TODO: Read form eclipse how they implemented an ASTNode.
+# https://github.com/olbrew/co-c2p
+# http://help.eclipse.org/neon/index.jsp?topic=%2Forg.eclipse.jdt.doc.isv%2Freference%2Fapi%2Forg%2Feclipse%2Fjdt%2Fcore%2Fdom%2FExpression.html
 class BaseNode(object):
+    """
+    Abstract superclass of all Abstract Syntax Tree (AST) node types.
+    """
+    def __init__(self):
+        self.type = None
+        self.parent = None
+
+    def getParent(self):
+        """
+        Returns this node's parent node, or None if this is the root node.
+        """
+        return None
+
     def accept(self, visitor):
         return visitor.accept(self)
 
@@ -222,7 +238,7 @@ class VariableDeclaration(BaseNode):
         self.value = value
 
     def __str__(self):
-        return "VariableDeclaration: type=%s name=%s value=%s" % (self.type, self.name, self.value)
+        return "VariableDeclaration: name=%s type=[%s] value=[%s]" % (str(self.name), str(self.type), str(self.value))
 
 class Assertion(BaseNode):
     def __init__(self, expression):

@@ -9,3 +9,12 @@ cmake -DCMAKE_CXX_CLANG_TIDY:STRING="clang-tidy;-checks=*,-cppcoreguidelines-pro
 # Change the parser and implement armv8 with fixed shit that I was too lazy to add?
 https://github.com/PsichiX/Kaiju/blob/master/KaijuCompiler/include/grammar.h
 https://github.com/taocpp/PEGTL
+
+https://github.com/codilime/veles
+https://github.com/asmjit/asmdb
+https://github.com/sgreben/symbolic-plc/tree/master/FsPlcVm
+https://github.com/davidgrenier/ModelBuilding
+
+https://github.com/eliben/pycparser/tree/master/pycparser
+
+http://www.randygaul.net/2015/06/15/printing-pretty-ascii-trees/

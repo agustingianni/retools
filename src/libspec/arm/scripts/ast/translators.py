@@ -102,6 +102,8 @@ def cases(mask):
 
     return p
 
+from termcolor import colored
+
 class CPPTranslatorVisitor(Visitor):
     """
     Implementation of a source to source translator that
@@ -129,7 +131,7 @@ class CPPTranslatorVisitor(Visitor):
                 self.symbol_table.add(type_["name"])
                 self.set_type(Identifier(type_["name"]), type_["type"])
 
-    def set_type(self, node, type_, override=False):
+    def set_type(self, node, type_):
         """
         Set the type of a node. Use a dictionary indexed by the string representation
         of the current node.
@@ -139,14 +141,18 @@ class CPPTranslatorVisitor(Visitor):
         if not self.node_types.has_key(key):
             self.node_types[key] = type_
 
+        print colored("TYPE DEBUG SET: key=%r value=%r" % (key, type_), "green")
+
     def get_type(self, node):
         """
-        Get the type of 'node'. 
+        Get the type of 'node'.
         """
         assert type(node) != type("")
         key = str(node.name) if type(node) is ProcedureCall else str(node)
         if self.node_types.has_key(key):
             return self.node_types[key]
+
+        print colored("TYPE DEBUG GET: node=%s==%r key=%r value=%r" % (node, node, "unknown", None), "yellow")
 
         return ("unknown", None)
 
@@ -239,7 +245,7 @@ class CPPTranslatorVisitor(Visitor):
     def accept_ArrayAccess(self, parent, node):
         node_name = str(node.name)
 
-        if node_name in ["R"]: 
+        if node_name in ["R"]:
             return self.accept_RegularRegisterRead(parent, node)
 
         elif node_name in ["Rmode"]:
@@ -276,7 +282,7 @@ class CPPTranslatorVisitor(Visitor):
     def accept_UnaryExpression(self, parent, node):
         expr_str = self.accept(node, node.expr)
         expr_type = self.get_type(node.expr)
-        
+
         assert not IsUnknownType(expr_type)
         self.set_type(node, expr_type)
 
@@ -376,7 +382,7 @@ class CPPTranslatorVisitor(Visitor):
         # Handle: (a, b) = SomeFunction(arguments)
         elif type(node.left_expr) is List and type(node.right_expr) is ProcedureCall:
             # Accept the unused nodes so we can have type checking.
-            left_expr = self.accept(node, node.left_expr) 
+            left_expr = self.accept(node, node.left_expr)
             right_expr = self.accept(node, node.right_expr)
 
             # Check that the lists are of the same type.
@@ -385,7 +391,7 @@ class CPPTranslatorVisitor(Visitor):
             t3 = self.get_type(node.right_expr.name)
 
             assert t1 == t2 or t1 == t3
-            
+
             # For some functions we need to extract additional data for assigning the right types.
             function_name = self.accept(node, node.right_expr.name)
             if function_name in ["SignedSatQ", "UnsignedSatQ"]:
@@ -394,7 +400,7 @@ class CPPTranslatorVisitor(Visitor):
 
                 self.set_type(node.left_expr.values[0], ("int", sat_size))
                 self.set_type(node.left_expr.values[1], ("int", 1))
-            
+
             elif function_name in ["ARMExpandImm_C", "ThumbExpandImm_C"]:
                 self.set_type(node.left_expr.values[0], ("int", 32))
                 self.set_type(node.left_expr.values[1], ("int", 1))
@@ -445,7 +451,7 @@ class CPPTranslatorVisitor(Visitor):
                     # Declare it and initialize it.
                     self.symbol_table.add(name)
                     self.define_me.add(name)
-                
+
                 names.append(name)
 
             return "std::tie(%s) = %s" % (", ".join(names), right_expr)
@@ -454,7 +460,7 @@ class CPPTranslatorVisitor(Visitor):
         elif type(node.left_expr) is ArrayAccess:
             # Get the name of the array.
             node_name = str(node.left_expr.name)
-            
+
             # It is a register.
             if node_name in ["R"]:
                 return self.accept_RegularRegisterWrite(parent, node)
@@ -478,11 +484,17 @@ class CPPTranslatorVisitor(Visitor):
             elif node_name in ["MemA", "MemU", "MemA_unpriv", "MemU_unpriv", "MemA_with_priv", "MemU_with_priv"]:
                 return self.accept_MemoryWrite(parent, node, node_name)
 
+            # Things that show in armv8
+            elif node_name in ["V", "Vpart", "X"]:
+                # TODO: How do we get the size?
+                # Write to SIMD&FP register with implicit extension from 8, 16, 32, 64 or 128 bits.
+                return "TODO_READ_FROM_V()"
+
             else:
                 raise RuntimeError("Unknown node: %s" % str(node))
-        
+
         # Handle: expression<hi:lo> = expression
-        elif type(node.left_expr) is BitExtraction:            
+        elif type(node.left_expr) is BitExtraction:
             raise RuntimeError("Assignment to a bit extraction, please rephrase.")
 
         left_expr = self.accept(node, node.left_expr)
@@ -491,7 +503,7 @@ class CPPTranslatorVisitor(Visitor):
         # Get the types.
         left_expr_type = self.get_type(node.left_expr)
         right_expr_type = self.get_type(node.right_expr)
-        
+
         # Set the type of the 'lhs' to the type of the 'rhs'.
         if IsUnknownType(left_expr_type):
             left_expr_type = right_expr_type
@@ -505,7 +517,7 @@ class CPPTranslatorVisitor(Visitor):
             print "DEBUG: node.left_expr.type  = %s" % str(left_expr_type)
             print "DEBUG: node.right_expr.type = %s" % str(right_expr_type)
             print
-        
+
         # Add the left symbol to the symbol table.
         if not left_expr in self.symbol_table:
             self.symbol_table.add(left_expr)
@@ -538,7 +550,7 @@ class CPPTranslatorVisitor(Visitor):
 
         if type_check and left_expr_type[0] != right_expr_type[0]:
             raise RuntimeError("Types do not match: t1='%s' t2='%s'" % (left_expr_type, right_expr_type))
-                
+
         # Inherit the "biggest" type.
         self.set_type(node, max(left_expr_type, right_expr_type))
         return "(%s %s %s)" % (left_expr, op_name, right_expr)
@@ -576,16 +588,19 @@ class CPPTranslatorVisitor(Visitor):
             self.set_type(node, t0)
             return "%s(%s)" % (node.name, ", ".join(arguments))
 
+        # XXX:
+        # In armv8 the pseudocode does not use an argument for these functions so we
+        # need to get the size from the variable type.
         elif str(node.name) in ["Zeros", "Ones"]:
             node_type = int(arguments[0]) if arguments[0].isdigit() else arguments[0]
             self.set_type(node, ("int", node_type))
 
             return "%s(%s)" % (node.name, ", ".join(arguments))
-            
+
         elif str(node.name) in ["Int"]:
             # Integers are always 32 bits.
             self.set_type(node, ("int", 32))
-            
+
             if arguments[1] == "unsigned":
                 return "UInt(%s)" % (arguments[0])
 
@@ -599,7 +614,7 @@ class CPPTranslatorVisitor(Visitor):
 
                     if type_check:
                         raise RuntimeError("Sign extension (SInt) failed due to arg_type == ('unknown', None)")
-    
+
                 arg_bit_len = arg_type[1]
                 return "SInt(%s, %s)" % (arguments[0], arg_bit_len)
 
@@ -758,14 +773,14 @@ class CPPTranslatorVisitor(Visitor):
         to_ = self.accept(node, node.to)
 
         t = "for (%s = %s; %s < %s; ++%s) {\n" % (var_name, var_value, var_name, to_, var_name)
-        
+
         last = len(node.statements) - 1
         for_statements = ""
         for i, st in enumerate(node.statements):
             for_statements += self.accept(node, st)
             if NeedsSemiColon(st):
                 for_statements += ";"
-            
+
             if i != last:
                 for_statements += "\n"
 
@@ -788,13 +803,13 @@ class CPPTranslatorVisitor(Visitor):
 
         # Hint unlikely expressions.
         t = "if (%s) {\n" % hint(self.accept(node, node.condition), node.if_statements)
-        
+
         # For each of the statements of the true branch.
         true_block = ""
         last = len(node.if_statements)
         for i, st in enumerate(node.if_statements):
             true_block += self.accept(node, st)
-            
+
             if NeedsSemiColon(st):
                 true_block += ";"
 
@@ -819,7 +834,7 @@ class CPPTranslatorVisitor(Visitor):
 
             t += indent(false_block)
             t += "}"
-        
+
         return t
 
     def accept_BitExtraction(self, parent, node):
@@ -834,7 +849,7 @@ class CPPTranslatorVisitor(Visitor):
         # Accept the limits.
         hi_lim = self.accept(node, node.range[0])
         lo_lim = self.accept(node, node.range[1])
-        
+
         # If both types are numbers we can get typing information.
         if type(node.range[0]) is NumberValue and type(node.range[1]) is NumberValue:
             bit_size = int(hi_lim) - int(lo_lim) + 1
@@ -864,14 +879,14 @@ class CPPTranslatorVisitor(Visitor):
             raise RuntimeError("Cannot infer type for IfExpression")
 
         elif IsUnknownType(trueValue_type):
-            self.set_type(node, falseValue_type)            
+            self.set_type(node, falseValue_type)
 
         elif IsUnknownType(falseValue_type):
             self.set_type(node, trueValue_type)
 
         elif falseValue_type[1] > trueValue_type[1]:
             self.set_type(node, falseValue_type)
-        
+
         else:
             self.set_type(node, trueValue_type)
 
@@ -947,6 +962,20 @@ class CPPTranslatorVisitor(Visitor):
         # Lists are not representable in c++.
         return None
 
+    # def accept_VariableType(self, parent, node):
+    #     print "DEBUG:", str(node)
+
+    def accept_VariableDeclaration(self, parent, node):
+        # print colored("DEBUG:accept_VariableDeclaration:" + str(node), "red")
+        variable_type = (node.type.name, node.type.size)
+        self.set_type(node, variable_type)
+
+    def accept_Assertion(self, parent, node):
+        # print "DEBUG:accept_Assertion:", str(node)
+        self.set_type(node, ("unknown", None))
+        return "assert(%s)" % self.accept(node, node.expression)
+
+
 class InterpreterCPPTranslator(CPPTranslatorVisitor):
     """
     Especialize the translator to generate code for the interpreter.
@@ -970,3 +999,254 @@ class InterpreterCPPTranslator(CPPTranslatorVisitor):
     def accept_SubArchitectureDefined(self, parent, node):
         self.set_type(node, ("unknown", None))
         return "return false"
+
+class TypeCheckerVisitor(Visitor):
+    """
+    Perform type checking of an AST and return its symbol table.
+    """
+    def __init__(self, symbol_table):
+        self.symbol_table = symbol_table
+
+    def accept_RegularRegisterRead(self, parent, node):
+        self.accept(node, node.expr1)
+        self.set_type(node, ("int", 32))
+
+    def accept_RmodeRead(self, parent, node):
+        self.accept(node, node.expr1)
+        self.accept(node, node.expr2)
+        self.set_type(node, ("int", 32))
+
+    def accept_SingleRegisterRead(self, parent, node):
+        self.accept(node, node.expr1)
+        self.set_type(node, ("int", 32))
+
+    def accept_DoubleRegisterRead(self, parent, node):
+        self.accept(node, node.expr1)
+        self.set_type(node, ("int", 64))
+
+    def accept_QuadRegisterRead(self, parent, node):
+        self.accept(node, node.expr1)
+        self.set_type(node, ("int", 128))
+
+    def accept_MemoryRead(self, parent, node, node_name):
+        expr1 = self.accept(node, node.expr1)
+        expr2 = self.accept(node, node.expr2)
+
+        # Set the type of the memory access.
+        type_width = int(expr2) * 8 if expr2.isdigit() else expr2
+        self.set_type(node, ("int", type_width))
+
+    def accept_RegularRegisterWrite(self, parent, node):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_RmodeWrite(self, parent, node):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.left_expr.expr2)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_SingleRegisterWrite(self, parent, node):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_DoubleRegisterWrite(self, parent, node):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_QuadRegisterWrite(self, parent, node):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_MemoryWrite(self, parent, node, node_name):
+        self.accept(node, node.left_expr.expr1)
+        self.accept(node, node.left_expr.expr2)
+        self.accept(node, node.right_expr)
+
+        self.set_type(node, ("void", None))
+
+    def accept_ElementRead(self, parent, node):
+        vector = self.accept(node, node.expr1)
+        element = self.accept(node, node.expr2)
+        size = self.accept(node, node.expr3)
+
+        # Set the type of the memory access.
+        type_width = int(size) * 8 if size.isdigit() else size
+        self.set_type(node, ("int", type_width))
+
+        return "m_ctx.readElement(%s, %s, %s)" % (vector, element, size)
+
+    def accept_ElementWrite(self, parent, node):
+        vector = self.accept(node, node.left_expr.expr1)
+        element = self.accept(node, node.left_expr.expr2)
+        size = self.accept(node, node.left_expr.expr3)
+        value = self.accept(node, node.right_expr)
+        return "m_ctx.writeElement(%s, %s, %s, %s)" % (vector, element, size, value)
+
+    def accept_ArrayAccess(self, parent, node):
+        node_name = str(node.name)
+
+        if node_name in ["R"]:
+            return self.accept_RegularRegisterRead(parent, node)
+
+        elif node_name in ["Rmode"]:
+            return self.accept_RmodeRead(parent, node)
+
+        elif node_name in ["S"]:
+            return self.accept_SingleRegisterRead(parent, node)
+
+        elif node_name in ["D", "Din"]:
+            return self.accept_DoubleRegisterRead(parent, node)
+
+        elif node_name in ["Q", "Qin"]:
+            return self.accept_QuadRegisterRead(parent, node)
+
+        elif node_name in ["Elem"]:
+            return self.accept_ElementRead(parent, node)
+
+        elif node_name in ["MemA", "MemU", "MemA_unpriv", "MemU_unpriv", "MemA_with_priv", "MemU_with_priv"]:
+            return self.accept_MemoryRead(parent, node, node_name)
+
+        raise RuntimeError("Unknown ArrayAccess name: %s" % str(node.name))
+
+    def accept_BooleanValue(self, parent, node):
+        self.set_type(node, ("int", 1))
+
+    def accept_Identifier(self, parent, node):
+        self.set_type(node, ("void", None))
+
+    def accept_NumberValue(self, parent, node):
+        self.set_type(node, ("int", len(node)))
+
+    def accept_UnaryExpression(self, parent, node):
+        self.accept(node, node.expr)
+        expr_type = self.get_type(node.expr)
+        self.set_type(node, expr_type)
+
+    def accept_InExpression(self, parent, node):
+        self.accept(node, node.left_expr)
+        self.set_type(node, ("int", 1))
+
+    def accept_ConcatenationExpression(self, parent, node):
+        self.accept(node, node.left_expr)
+        self.accept(node, node.right_expr)
+
+        # Get the types.
+        left_expr_type = self.get_type(node.left_expr)
+        right_expr_type = self.get_type(node.right_expr)
+
+        # Create a new type.
+        result_expr_type = ("int", left_expr_type[1] + right_expr_type[1])
+        self.set_type(node, result_expr_type)
+
+    def accept_AssignmentStatement(self, parent, node):
+        self.accept(node, node.left_expr)
+        self.accept(node, node.right_expr)
+
+        # Get the types.
+        left_expr_type = self.get_type(node.left_expr)
+        right_expr_type = self.get_type(node.right_expr)
+
+    def accept_BinaryExpression(self, parent, node):
+        if node.type == "in":
+            return self.accept_InExpression(parent, node)
+
+        elif node.type == "concatenation":
+            return self.accept_ConcatenationExpression(parent, node)
+
+        elif node.type == "assign":
+            return self.accept_AssignmentStatement(parent, node)
+
+        self.accept(node, node.left_expr)
+        self.accept(node, node.right_expr)
+
+        # Boolean operations do not need type checking.
+        if IsBooleanOperator(node.type):
+            self.set_type(node, ("int", 1))
+            return "(%s %s %s)" % (left_expr, op_name, right_expr)
+
+        left_expr_type = self.get_type(node.left_expr)
+        right_expr_type = self.get_type(node.right_expr)
+
+        # Inherit the "biggest" type.
+        self.set_type(node, max(left_expr_type, right_expr_type))
+
+    def accept_ProcedureCall(self, parent, node):
+        # Accept all the arguments.
+        arguments = [self.accept(node, arg) for arg in node.arguments]
+
+    def accept_RepeatUntil(self, parent, node):
+        for st in node.statements:
+            self.accept(node, st)
+
+        self.accept(node, node.condition)
+
+    def accept_While(self, parent, node):
+        self.accept(node, node.condition)
+        for st in node.statements:
+            self.accept(node, st)
+
+    def accept_For(self, parent, node):
+        self.accept(node, node.from_)
+        self.accept(node.from_, node.from_.left_expr)
+        self.accept(node.from_, node.from_.right_expr)
+        self.accept(node, node.to)
+
+        for i, st in enumerate(node.statements):
+            self.accept(node, st)
+
+    def accept_If(self, parent, node):
+        self.accept(node, node.condition)
+        for i, st in enumerate(node.if_statements):
+            self.accept(node, st)
+
+        if len(node.else_statements):
+            for i, st in enumerate(node.else_statements):
+                self.accept(node, st)
+
+    def accept_BitExtraction(self, parent, node):
+        self.accept(node, node.identifier)
+        self.accept(node, node.range[0])
+        self.accept(node, node.range[1])
+
+    def accept_IfExpression(self, parent, node):
+        self.accept(node, node.condition)
+        self.accept(node, node.trueValue)
+        self.accept(node, node.falseValue)
+
+    def accept_CaseElement(self, parent, node):
+        self.accept(node, node.value)
+        for statement in node.statements:
+            self.accept(node, statement)
+
+    def accept_Case(self, parent, node):
+        self.accept(node, node.expr)
+        for case in node.cases:
+            self.accept(node, case)
+
+    def accept_Return(self, parent, node):
+        self.accept(node, node.value)
+
+    def accept_List(self, parent, node):
+        for element in node.values:
+            self.accept(node, element)
+
+        self.set_type(node, ("list", len(node.values)))
+
+    def accept_VariableType(self, parent, node):
+        pass
+
+    def accept_VariableDeclaration(self, parent, node):
+        print colored("DEBUG:accept_VariableDeclaration:" + str(node), "red")
+        variable_type = (node.type.name, node.type.size)
+        self.set_type(node, variable_type)
+
